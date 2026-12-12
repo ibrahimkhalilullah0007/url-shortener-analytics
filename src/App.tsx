@@ -13,27 +13,20 @@ import {
   totalClicks,
 } from "./data";
 import type { ShortLink } from "./data";
-
-type SortKey = "newest" | "oldest" | "clicks" | "recent" | "title";
-
-const reservedAliases = ["admin", "api", "login", "signup", "help", "about", "demo", "www"];
+import {
+  cleanUrl,
+  filterLinks,
+  isAliasAvailable,
+  makeCode,
+  recordClick,
+  sortLinks,
+  summariseLinks,
+  validateLinkInput,
+} from "./logic";
+import type { SortKey } from "./logic";
 
 function makeId(): string {
   return Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
-}
-
-function makeCode(existing: ShortLink[]): string {
-  const letters = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789";
-  for (let attempt = 0; attempt < 200; attempt += 1) {
-    let code = "";
-    for (let index = 0; index < 6; index += 1) {
-      code += letters[Math.floor(Math.random() * letters.length)];
-    }
-    if (!existing.some((link) => link.code.toLowerCase() === code.toLowerCase())) {
-      return code;
-    }
-  }
-  return makeId().slice(0, 7);
 }
 
 function formatDate(value: string | null): string {
@@ -98,12 +91,6 @@ function loadLinks(): ShortLink[] {
   } catch {
     return buildSampleLinks();
   }
-}
-
-function cleanUrl(value: string): string {
-  const trimmed = value.trim();
-  if (/^https?:\/\//i.test(trimmed)) return trimmed;
-  return "https://" + trimmed;
 }
 
 function TrendChart({ link }: { link: ShortLink }) {
@@ -227,98 +214,27 @@ export default function App() {
     }
   }, [links]);
 
-  const stats = useMemo(() => {
-    const total = links.reduce((sum, link) => sum + totalClicks(link), 0);
-    const lastSeven = links.reduce((sum, link) => sum + clicksInLastDays(link, 7), 0);
-    const previousSeven = links.reduce((sum, link) => sum + clicksInLastDays(link, 14) - clicksInLastDays(link, 7), 0);
-    const top = links.reduce<ShortLink | null>(
-      (best, link) => (best === null || totalClicks(link) > totalClicks(best) ? link : best),
-      null,
-    );
-    const active = links.filter((link) => clicksInLastDays(link, 7) > 0).length;
-    const change = previousSeven > 0 ? ((lastSeven - previousSeven) / previousSeven) * 100 : 0;
-    return {
-      total,
-      lastSeven,
-      previousSeven,
-      change,
-      top,
-      active,
-      average: links.length > 0 ? total / links.length : 0,
-    };
-  }, [links]);
+  const stats = useMemo(() => summariseLinks(links), [links]);
 
-  const visibleLinks = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    const filtered = links.filter(
-      (link) =>
-        !query ||
-        link.code.toLowerCase().includes(query) ||
-        link.title.toLowerCase().includes(query) ||
-        link.longUrl.toLowerCase().includes(query),
-    );
-    const sorted = [...filtered];
-    if (sort === "clicks") sorted.sort((a, b) => totalClicks(b) - totalClicks(a));
-    if (sort === "recent") sorted.sort((a, b) => clicksInLastDays(b, 7) - clicksInLastDays(a, 7));
-    if (sort === "title") sorted.sort((a, b) => a.title.localeCompare(b.title));
-    if (sort === "newest") {
-      sorted.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-    }
-    if (sort === "oldest") {
-      sorted.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
-    }
-    return sorted;
-  }, [links, search, sort]);
+  const visibleLinks = useMemo(() => sortLinks(filterLinks(links, search), sort), [links, search, sort]);
 
   const maxClicks = Math.max(1, ...links.map((link) => totalClicks(link)));
 
-  function validate(url: string, chosenAlias: string): string[] {
-    const problems: string[] = [];
-    if (!url.trim()) {
-      problems.push("Paste a long web address to shorten.");
-    } else {
-      try {
-        const parsed = new URL(cleanUrl(url));
-        if (!parsed.hostname.includes(".")) {
-          problems.push("That web address looks incomplete. Check the domain name and try again.");
-        }
-        if (parsed.hostname === "demo.example") {
-          problems.push("That address already uses the sample short domain. Paste the long destination instead.");
-        }
-      } catch {
-        problems.push("That does not look like a valid web address. Please check it and try again.");
-      }
-    }
-    if (title.trim().length > 80) {
-      problems.push("Keep the link title to eighty characters or fewer.");
-    }
-    if (chosenAlias) {
-      if (!/^[A-Za-z0-9]+$/.test(chosenAlias)) {
-        problems.push("A custom alias can use letters and numbers only, with no spaces or symbols.");
-      }
-      if (chosenAlias.length < 3 || chosenAlias.length > 24) {
-        problems.push("A custom alias needs between three and twenty four characters.");
-      }
-      if (reservedAliases.includes(chosenAlias.toLowerCase())) {
-        problems.push("That alias is reserved. Choose a different alias.");
-      }
-      if (links.some((link) => link.code.toLowerCase() === chosenAlias.toLowerCase())) {
-        problems.push("That alias is already in use. Choose a different alias.");
-      }
-    }
-    return problems;
-  }
-
   function createLink() {
     const chosenAlias = alias.trim();
-    const problems = validate(longUrl, chosenAlias);
+    const problems = validateLinkInput({
+      longUrl,
+      alias: chosenAlias,
+      title,
+      existingCodes: links.map((link) => link.code),
+    });
     setErrors(problems);
     if (problems.length > 0) {
       setMessage("Please fix the points listed below, then create the link again.");
       return;
     }
     const url = cleanUrl(longUrl);
-    const code = chosenAlias || makeCode(links);
+    const code = chosenAlias || makeCode(links.map((link) => link.code));
     let fallbackTitle: string;
     try {
       fallbackTitle = new URL(url).hostname.replace(/^www\./, "") + " link";
@@ -359,20 +275,7 @@ export default function App() {
     const referrer = referrerNames[Math.floor(Math.random() * referrerNames.length)];
     const device = deviceNames[Math.random() < 0.62 ? 0 : Math.random() < 0.85 ? 1 : 2];
     setLinks((current) =>
-      current.map((link) => {
-        if (link.id !== id) return link;
-        const today = todayKey();
-        const existing = link.history.find((day) => day.date === today);
-        const history = existing
-          ? link.history.map((day) => (day.date === today ? { ...day, clicks: day.clicks + 1 } : day))
-          : [...link.history, { date: today, clicks: 1 }];
-        return {
-          ...link,
-          history,
-          referrers: { ...link.referrers, [referrer]: (link.referrers[referrer] ?? 0) + 1 },
-          devices: { ...link.devices, [device]: (link.devices[device] ?? 0) + 1 },
-        };
-      }),
+      current.map((link) => (link.id === id ? recordClick(link, todayKey(), referrer, device) : link)),
     );
     setMessage(
       "One simulated click recorded from " +
@@ -535,9 +438,12 @@ export default function App() {
             <strong>{DEMO_BASE + (alias.trim() || "aB3xY9")}</strong>
             <small>
               {alias.trim()
-                ? links.some((link) => link.code.toLowerCase() === alias.trim().toLowerCase())
-                  ? "That alias is already taken."
-                  : "That alias looks available."
+                ? isAliasAvailable(
+                    alias,
+                    links.map((link) => link.code),
+                  )
+                  ? "That alias looks available."
+                  : "That alias is already taken."
                 : "A generated code will appear here once you create the link."}
             </small>
           </div>

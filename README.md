@@ -44,9 +44,10 @@ Each link stores a daily click history plus referrer and device counts. Totals, 
 2. Install the packages with `npm install`.
 3. Start the local site with `npm run dev`.
 4. Open the local address that the terminal prints.
-5. Check the code with `npm run lint` and `npm run format:check`.
-6. Build for production with `npm run build`.
-7. Preview the production build with `npm run preview`.
+5. Run the automated tests with `npm test`.
+6. Check the code with `npm run lint` and `npm run format:check`.
+7. Build for production with `npm run build`.
+8. Preview the production build with `npm run preview`.
 
 ## What it proves to an employer
 
@@ -56,6 +57,24 @@ Each link stores a daily click history plus referrer and device counts. Totals, 
 4. Browser storage used well, with versioned data, migration from an earlier shape and sample data restored on demand.
 5. Clipboard integration with honest feedback when the browser blocks copying.
 6. Clear product communication about what the demo does and does not do.
+
+## Architecture
+
+1. `src/data.ts` holds the typed link model, the sample link generator and the click counting helpers. Each link stores a daily click history plus referrer and device counts, and totals are always derived from that history.
+2. `src/logic.ts` holds the pure product logic with no rendering code. Address and alias validation, alias availability, code generation, search, sorting, summary statistics and click recording all live here, which keeps them directly unit testable.
+3. `src/App.tsx` holds the interface components and state, including the creation form, the link cards, the expandable analytics panels and the SVG trend chart.
+4. `src/styles.css` holds the design system. Colour, spacing, radius and shadow tokens sit at the top, and every component draws from them.
+5. `src/logic.test.ts` holds the Vitest unit tests. They cover sample data consistency, alias and address validation, code generation, click counting, search, sorting and summary statistics.
+
+Key decisions, in plain terms. Click totals are never stored as a separate counter, they are summed from the daily history, so the trend chart, the breakdowns and the summary header cannot drift apart. Storage is versioned, and links saved by the earlier version of this demo are migrated into the history shape on load. Validation returns a list of plain language problems, so the form can show every issue at once instead of failing one field at a time.
+
+## Honest limitations
+
+This is a front end portfolio project with sample data, and it says so in the interface. Short links use a sample domain and do not redirect anywhere, and links live only in the browser that created them. A production version would store links in a hosted database, serve redirects from a real short domain with a fast lookup and click logging, add authentication so each user manages only their own links, and guard alias creation against abuse with rate limits and reserved route checks on the server. The validation and analytics shapes in the logic module are written so they could move behind that API without changing the interface contract.
+
+## Tests
+
+Run `npm test` for the Vitest unit suite, `npm run lint` for ESLint, `npm run format:check` for Prettier, and `npm run build` for the TypeScript check plus the production build.
 
 ## Sample data note
 
