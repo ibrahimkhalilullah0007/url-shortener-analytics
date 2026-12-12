@@ -128,18 +128,18 @@ function TrendChart({ link }: { link: ShortLink }) {
     >
       <defs>
         <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#fb923c" stopOpacity="0.45" />
-          <stop offset="100%" stopColor="#fb923c" stopOpacity="0.04" />
+          <stop offset="0%" stopColor="#06b6d4" stopOpacity="0.45" />
+          <stop offset="100%" stopColor="#06b6d4" stopOpacity="0.04" />
         </linearGradient>
       </defs>
       {[0, 1, 2].map((row) => (
         <line key={row} x1={pad} x2={width - pad} y1={30 + row * 53} y2={30 + row * 53} className="gridLine" />
       ))}
       <path d={area} fill={"url(#" + gradientId + ")"} />
-      <path d={line} fill="none" stroke="#ea580c" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+      <path d={line} fill="none" stroke="#2563eb" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
       {points.map((point, index) => (
         <g key={point.date}>
-          <circle cx={point.x} cy={point.y} r="4" fill="#ffffff" stroke="#ea580c" strokeWidth="3" />
+          <circle cx={point.x} cy={point.y} r="4" fill="#ffffff" stroke="#2563eb" strokeWidth="3" />
           {(index % 3 === 0 || index === points.length - 1) && (
             <text x={point.x} y={height - 10} textAnchor="middle" className="axisText">
               {new Date(point.date + "T12:00:00").toLocaleDateString("en-GB", {
@@ -155,6 +155,24 @@ function TrendChart({ link }: { link: ShortLink }) {
           )}
         </g>
       ))}
+    </svg>
+  );
+}
+
+function SparkTrend({ link }: { link: ShortLink }) {
+  const days = recentHistory(link, 7);
+  const max = Math.max(1, ...days.map((day) => day.clicks));
+  const points = days.map((day, index) => index * 14 + "," + (26 - (day.clicks / max) * 22).toFixed(1)).join(" ");
+  return (
+    <svg viewBox="0 0 84 30" className="spark" role="img" aria-label={"Seven day click trend for " + link.title}>
+      <polyline
+        points={points}
+        fill="none"
+        stroke="#06b6d4"
+        strokeWidth="3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }
@@ -358,6 +376,69 @@ export default function App() {
         </div>
       </header>
 
+      <section className="panel creator shortenBar" aria-label="Create a short link">
+        <h2>Create a short link</h2>
+        <p className="panelSub">
+          Paste a long address, add a title if you like, and choose a custom alias or let the app generate one.
+        </p>
+        <label className="fieldUrl">
+          Long web address
+          <input
+            value={longUrl}
+            onChange={(event) => setLongUrl(event.target.value)}
+            placeholder="https://example.com/a/very/long/page/address"
+            inputMode="url"
+          />
+        </label>
+        <label className="fieldTitle">
+          Link title
+          <input
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            placeholder="Campaign landing page"
+            maxLength={90}
+          />
+        </label>
+        <label className="fieldAlias">
+          Custom alias, optional
+          <input
+            value={alias}
+            onChange={(event) => setAlias(event.target.value)}
+            placeholder="springOffer"
+            maxLength={24}
+          />
+        </label>
+        <p className="hint">
+          Letters and numbers only, between three and twenty four characters. Leave the alias blank and the app will
+          generate a short code for you.
+        </p>
+        <button type="button" className="primary big" onClick={createLink}>
+          Create short link
+        </button>
+        <div className="previewBox">
+          <span>Your short link will look like this</span>
+          <strong>{DEMO_BASE + (alias.trim() || "aB3xY9")}</strong>
+          <small>
+            {alias.trim()
+              ? isAliasAvailable(
+                  alias,
+                  links.map((link) => link.code),
+                )
+                ? "That alias looks available."
+                : "That alias is already taken."
+              : "A generated code will appear here once you create the link."}
+          </small>
+        </div>
+        <div className="actions">
+          <button type="button" className="ghost" onClick={restoreSamples}>
+            Restore samples
+          </button>
+          <button type="button" className="danger" onClick={clearAll}>
+            Clear all links
+          </button>
+        </div>
+      </section>
+
       <section className="notice">
         <h2>How this demo works</h2>
         <p>
@@ -394,69 +475,6 @@ export default function App() {
       </section>
 
       <main className="layout">
-        <section className="panel creator">
-          <h2>Create a short link</h2>
-          <p className="panelSub">
-            Paste a long address, add a title if you like, and choose a custom alias or let the app generate one.
-          </p>
-          <label>
-            Long web address
-            <input
-              value={longUrl}
-              onChange={(event) => setLongUrl(event.target.value)}
-              placeholder="https://example.com/a/very/long/page/address"
-              inputMode="url"
-            />
-          </label>
-          <label>
-            Link title
-            <input
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-              placeholder="Campaign landing page"
-              maxLength={90}
-            />
-          </label>
-          <label>
-            Custom alias, optional
-            <input
-              value={alias}
-              onChange={(event) => setAlias(event.target.value)}
-              placeholder="springOffer"
-              maxLength={24}
-            />
-          </label>
-          <p className="hint">
-            Letters and numbers only, between three and twenty four characters. Leave the alias blank and the app will
-            generate a short code for you.
-          </p>
-          <button type="button" className="primary big" onClick={createLink}>
-            Create short link
-          </button>
-          <div className="previewBox">
-            <span>Your short link will look like this</span>
-            <strong>{DEMO_BASE + (alias.trim() || "aB3xY9")}</strong>
-            <small>
-              {alias.trim()
-                ? isAliasAvailable(
-                    alias,
-                    links.map((link) => link.code),
-                  )
-                  ? "That alias looks available."
-                  : "That alias is already taken."
-                : "A generated code will appear here once you create the link."}
-            </small>
-          </div>
-          <div className="actions">
-            <button type="button" className="ghost" onClick={restoreSamples}>
-              Restore samples
-            </button>
-            <button type="button" className="danger" onClick={clearAll}>
-              Clear all links
-            </button>
-          </div>
-        </section>
-
         <section className="panel listPanel">
           <div className="panelHead">
             <div>
@@ -514,7 +532,10 @@ export default function App() {
                     <div className="linkMain">
                       <div className="linkTitleRow">
                         <h3>{link.title}</h3>
-                        <span className="clickBadge">{formatNumber(clicks)} clicks</span>
+                        <span className="titleMeta">
+                          <SparkTrend link={link} />
+                          <span className="clickBadge">{formatNumber(clicks)} clicks</span>
+                        </span>
                       </div>
                       <p className="shortUrl">{DEMO_BASE + link.code}</p>
                       <p className="longUrl">{link.longUrl}</p>
@@ -545,14 +566,14 @@ export default function App() {
                         className="secondary"
                         onClick={() => copyText(DEMO_BASE + link.code, link.code)}
                       >
-                        {copiedCode === link.code ? "Copied" : "Copy link"}
+                        {copiedCode === link.code ? "✓ Copied" : "Copy link"}
                       </button>
                       <button
                         type="button"
                         className="ghost"
                         onClick={() => copyText(link.longUrl, link.code + "long")}
                       >
-                        {copiedCode === link.code + "long" ? "Copied" : "Copy long address"}
+                        {copiedCode === link.code + "long" ? "✓ Copied" : "Copy long address"}
                       </button>
                       <button
                         type="button"
