@@ -10,6 +10,17 @@ Source code: https://github.com/ibrahimkhalilullah0007/url-shortener-analytics
 
 This app turns a long web address into a short and memorable link. You can choose your own alias or let the app generate a code, copy the finished link, and watch click analytics grow as visits are recorded. Every link carries its own daily click history, so the app can show trends, sources and devices per link instead of one flat counter.
 
+## Customer journey
+
+For a marketer sharing campaign links who wants a memorable address and a clear answer on where every click came from.
+
+1. Paste the long address, add a title if you like, and choose a custom alias or leave it blank for a generated code. The preview shows the finished shape and whether the alias looks available.
+2. Create the link. The app checks the address and alias first, lists anything to fix, and opens the new link card when the checks pass.
+3. Copy the short link, ready to share. In this demo the short address uses a sample domain for display, so it does not redirect visitors from a public server.
+4. Watch clicks arrive. The sample links carry clearly labelled sample click histories, and Simulate click records one visit with a source and a device.
+5. Open View analytics for the fourteen day click trend, where clicks came from and the device split, with totals, weekly change and the top link in the summary cards.
+6. Manage the list with search and sorting, copy the long address, or delete a link after confirming, with Undo ready if you change your mind. Links stay in this browser, and Restore samples brings the sample set back.
+
 ## Key features
 
 1. Short link creation from a long web address with clear validation for the address, the title and the alias.
@@ -24,6 +35,10 @@ This app turns a long web address into a short and memorable link. You can choos
 10. Delete with an inline confirmation step, plus restore samples and clear all controls.
 11. Empty state guidance when no link exists or a search matches nothing.
 12. Persistence through browser local storage, so links and their histories survive a page refresh. Links saved by the earlier version of this demo are migrated automatically.
+13. A sticky section bar with How it works, Create and Your links, an active section cue and a live summary of saved links and clicks this week, so the primary action is always one tap away.
+14. Form guidance with helper text, character counts and inline validation beside each field, plus Enter to create the link and keyboard shortcuts that jump to the address field or to search.
+15. Safer destructive actions. Clearing every link asks for confirmation first, and delete, clear and restore samples all offer Undo in the status bar.
+16. A sticky status bar that confirms copies, creations, simulated clicks and undo actions wherever you are on the page, with a clear search action and a live result count above the list.
 
 ## How the data works
 
@@ -64,7 +79,7 @@ Each link stores a daily click history plus referrer and device counts. Totals, 
 2. `src/logic.ts` holds the pure product logic with no rendering code. Address and alias validation, alias availability, code generation, search, sorting, summary statistics and click recording all live here, which keeps them directly unit testable.
 3. `src/App.tsx` holds the interface components and state, including the creation form, the link cards, the expandable analytics panels and the SVG trend chart.
 4. `src/styles.css` holds the design system. Colour, spacing, radius and shadow tokens sit at the top, and every component draws from them.
-5. `src/logic.test.ts` holds the Vitest unit tests. They cover sample data consistency, alias and address validation, code generation, click counting, search, sorting and summary statistics.
+5. `src/logic.test.ts` holds the Vitest unit tests for sample data consistency, alias and address validation, code generation, click counting, search, sorting and summary statistics. `src/journey.test.ts` checks that the customer journey section renders with every step.
 
 Key decisions, in plain terms. Click totals are never stored as a separate counter, they are summed from the daily history, so the trend chart, the breakdowns and the summary header cannot drift apart. Storage is versioned, and links saved by the earlier version of this demo are migrated into the history shape on load. Validation returns a list of plain language problems, so the form can show every issue at once instead of failing one field at a time.
 

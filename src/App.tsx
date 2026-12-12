@@ -209,6 +209,39 @@ function Breakdown({ title, counts }: { title: string; counts: Record<string, nu
   );
 }
 
+const journeySteps = [
+  {
+    title: "Paste your long address",
+    detail:
+      "Add a title if you like. Choose a custom alias with letters and numbers, or leave it blank and the app will generate a short code. The preview shows the finished shape and whether your alias looks available.",
+  },
+  {
+    title: "Create the link",
+    detail:
+      "The app checks the address and alias first and lists anything to fix. When the checks pass, your new link card opens below, ready to copy.",
+  },
+  {
+    title: "Copy and share it",
+    detail:
+      "Use Copy link to put the short address on your clipboard, ready to share. In this demo the short address uses a sample domain for display, so it does not redirect visitors from a public server.",
+  },
+  {
+    title: "Watch clicks arrive",
+    detail:
+      "The sample links already carry clearly labelled sample click histories. On any card, Simulate click records one visit with a source and a device, and every total updates straight away.",
+  },
+  {
+    title: "Open the analytics",
+    detail:
+      "Choose View analytics to see the fourteen day click trend, where clicks came from and the device split for that one link. The summary cards above the list show totals, weekly change and your top link.",
+  },
+  {
+    title: "Manage your links",
+    detail:
+      "Search by title, alias or address, sort the list, copy the long address, or delete a link after confirming, with Undo ready if you change your mind. Links stay in this browser, and Restore samples brings the sample set back at any time.",
+  },
+];
+
 export default function App() {
   const [links, setLinks] = useState<ShortLink[]>(() => loadLinks());
   const [longUrl, setLongUrl] = useState("");
@@ -223,6 +256,10 @@ export default function App() {
   const [copiedCode, setCopiedCode] = useState("");
   const [expandedId, setExpandedId] = useState<string>("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string>("");
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [undoLinks, setUndoLinks] = useState<ShortLink[] | null>(null);
+  const [activeSection, setActiveSection] = useState("journey");
+  const [touched, setTouched] = useState({ url: false, title: false, alias: false });
 
   useEffect(() => {
     try {
@@ -232,7 +269,62 @@ export default function App() {
     }
   }, [links]);
 
+  useEffect(() => {
+    const sections = ["journey", "create", "links"]
+      .map((id) => document.getElementById(id))
+      .filter((el): el is HTMLElement => el !== null);
+    if (typeof IntersectionObserver === "undefined" || sections.length === 0) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) setActiveSection(entry.target.id);
+        });
+      },
+      { rootMargin: "-30% 0px -55% 0px" },
+    );
+    sections.forEach((section) => observer.observe(section));
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      const target = event.target as HTMLElement | null;
+      const typing =
+        target !== null &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable);
+      if (typing || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key === "/") {
+        event.preventDefault();
+        document.getElementById("linkSearch")?.focus();
+      }
+      if (event.key.toLowerCase() === "n") {
+        event.preventDefault();
+        document.getElementById("longUrl")?.focus();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   const stats = useMemo(() => summariseLinks(links), [links]);
+
+  const urlProblem = touched.url
+    ? validateLinkInput({ longUrl, alias: "", title: "", existingCodes: [] })[0]
+    : undefined;
+  const titleProblem = touched.title
+    ? validateLinkInput({ longUrl: "https://example.com", alias: "", title, existingCodes: [] })[0]
+    : undefined;
+  const aliasProblem = touched.alias
+    ? validateLinkInput({
+        longUrl: "https://example.com",
+        alias: alias.trim(),
+        title: "",
+        existingCodes: links.map((link) => link.code),
+      })[0]
+    : undefined;
 
   const visibleLinks = useMemo(() => sortLinks(filterLinks(links, search), sort), [links, search, sort]);
 
@@ -247,8 +339,10 @@ export default function App() {
       existingCodes: links.map((link) => link.code),
     });
     setErrors(problems);
+    setTouched({ url: true, title: true, alias: true });
     if (problems.length > 0) {
       setMessage("Please fix the points listed below, then create the link again.");
+      document.getElementById("longUrl")?.focus();
       return;
     }
     const url = cleanUrl(longUrl);
@@ -270,9 +364,11 @@ export default function App() {
       devices: Object.fromEntries(deviceNames.map((name) => [name, 0])),
     };
     setLinks((current) => [entry, ...current]);
+    setUndoLinks(null);
     setLongUrl("");
     setAlias("");
     setTitle("");
+    setTouched({ url: false, title: false, alias: false });
     setExpandedId(entry.id);
     setMessage("Short link created and opened below. Copy it, then simulate clicks to build its analytics.");
   }
@@ -295,6 +391,7 @@ export default function App() {
     setLinks((current) =>
       current.map((link) => (link.id === id ? recordClick(link, todayKey(), referrer, device) : link)),
     );
+    setUndoLinks(null);
     setMessage(
       "One simulated click recorded from " +
         referrer.toLowerCase() +
@@ -305,26 +402,41 @@ export default function App() {
   }
 
   function deleteLink(id: string) {
+    setUndoLinks(links);
     setLinks((current) => current.filter((link) => link.id !== id));
     setConfirmDeleteId("");
     if (expandedId === id) setExpandedId("");
-    setMessage("Link deleted from this browser.");
+    setMessage("Link deleted from this browser. You can undo this below.");
+  }
+
+  function undoLastChange() {
+    if (undoLinks === null) return;
+    setLinks(undoLinks);
+    setUndoLinks(null);
+    setConfirmClear(false);
+    setMessage("Undone. Your links are back exactly as they were.");
   }
 
   function restoreSamples() {
+    setUndoLinks(links);
+    setConfirmClear(false);
     setLinks(buildSampleLinks());
     setErrors([]);
     setSearch("");
     setExpandedId("");
     setConfirmDeleteId("");
-    setMessage("Sample links restored with fresh click histories so you can explore the analytics again.");
+    setMessage(
+      "Sample links restored with fresh click histories. You can undo this below if you need your links back.",
+    );
   }
 
   function clearAll() {
+    setUndoLinks(links);
+    setConfirmClear(false);
     setLinks([]);
     setExpandedId("");
     setConfirmDeleteId("");
-    setMessage("All links cleared. The empty state below shows how the page guides a new user.");
+    setMessage("All links cleared. You can undo this below, or create a fresh link to begin again.");
   }
 
   const summaryCards = [
@@ -357,6 +469,41 @@ export default function App() {
 
   return (
     <div className="page">
+      <nav className="topNav" aria-label="Page sections">
+        <a className="topBrand" href="#journey">
+          Short Links
+        </a>
+        <div className="topNavLinks">
+          <a
+            href="#journey"
+            className={activeSection === "journey" ? "active" : ""}
+            aria-current={activeSection === "journey" ? "true" : undefined}
+          >
+            How it works
+          </a>
+          <a
+            href="#create"
+            className={activeSection === "create" ? "active" : ""}
+            aria-current={activeSection === "create" ? "true" : undefined}
+          >
+            Create
+          </a>
+          <a
+            href="#links"
+            className={activeSection === "links" ? "active" : ""}
+            aria-current={activeSection === "links" ? "true" : undefined}
+          >
+            Your links
+          </a>
+        </div>
+        <span className="topSummary">
+          {links.length} links · {formatNumber(stats.lastSeven)} clicks this week
+        </span>
+        <a className="topCta" href="#create">
+          Create a link
+        </a>
+      </nav>
+
       <header className="hero">
         <div className="heroCopy">
           <p className="eyebrow">Portfolio project by Ibrahim Khalil Ullah</p>
@@ -365,6 +512,14 @@ export default function App() {
             Turn a long web address into a short, memorable link, then see exactly how it performs. Every link carries
             its own click history, sources and device split.
           </p>
+          <div className="heroActions">
+            <a className="primaryLink" href="#create">
+              Create a short link
+            </a>
+            <a className="ghostLink" href="#links">
+              See your links
+            </a>
+          </div>
           <p className="sampleNote">Sample data only. Demo links use a sample domain.</p>
         </div>
         <div className="heroCard">
@@ -376,82 +531,162 @@ export default function App() {
         </div>
       </header>
 
-      <section className="panel creator shortenBar" aria-label="Create a short link">
-        <h2>Create a short link</h2>
-        <p className="panelSub">
-          Paste a long address, add a title if you like, and choose a custom alias or let the app generate one.
+      <section className="journey" id="journey" aria-labelledby="journeyTitle">
+        <p className="eyebrow">Customer journey</p>
+        <h2 id="journeyTitle">How it works</h2>
+        <p className="journeyWho">
+          For a marketer sharing campaign links who wants a memorable address and a clear answer on where every click
+          came from.
         </p>
-        <label className="fieldUrl">
-          Long web address
-          <input
-            value={longUrl}
-            onChange={(event) => setLongUrl(event.target.value)}
-            placeholder="https://example.com/a/very/long/page/address"
-            inputMode="url"
-          />
-        </label>
-        <label className="fieldTitle">
-          Link title
-          <input
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-            placeholder="Campaign landing page"
-            maxLength={90}
-          />
-        </label>
-        <label className="fieldAlias">
-          Custom alias, optional
-          <input
-            value={alias}
-            onChange={(event) => setAlias(event.target.value)}
-            placeholder="springOffer"
-            maxLength={24}
-          />
-        </label>
-        <p className="hint">
-          Letters and numbers only, between three and twenty four characters. Leave the alias blank and the app will
-          generate a short code for you.
-        </p>
-        <button type="button" className="primary big" onClick={createLink}>
-          Create short link
-        </button>
-        <div className="previewBox">
-          <span>Your short link will look like this</span>
-          <strong>{DEMO_BASE + (alias.trim() || "aB3xY9")}</strong>
-          <small>
-            {alias.trim()
-              ? isAliasAvailable(
-                  alias,
-                  links.map((link) => link.code),
-                )
-                ? "That alias looks available."
-                : "That alias is already taken."
-              : "A generated code will appear here once you create the link."}
-          </small>
-        </div>
-        <div className="actions">
-          <button type="button" className="ghost" onClick={restoreSamples}>
-            Restore samples
-          </button>
-          <button type="button" className="danger" onClick={clearAll}>
-            Clear all links
-          </button>
-        </div>
+        <ol className="journeySteps">
+          {journeySteps.map((step) => (
+            <li key={step.title}>
+              <h3>{step.title}</h3>
+              <p>{step.detail}</p>
+            </li>
+          ))}
+        </ol>
       </section>
 
-      <section className="notice">
-        <h2>How this demo works</h2>
+      <section className="panel creator shortenBar" id="create" aria-label="Create a short link">
+        <form
+          className="creatorForm"
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            createLink();
+          }}
+        >
+          <h2>Create a short link</h2>
+          <p className="panelSub">
+            Paste a long address, add a title if you like, and choose a custom alias or let the app generate one.
+          </p>
+          <label className="fieldUrl" htmlFor="longUrl">
+            Long web address
+            <input
+              id="longUrl"
+              value={longUrl}
+              onChange={(event) => setLongUrl(event.target.value)}
+              onBlur={() => setTouched((current) => ({ ...current, url: true }))}
+              placeholder="https://example.com/a/very/long/page/address"
+              inputMode="url"
+              autoComplete="url"
+              aria-invalid={urlProblem ? true : undefined}
+              aria-describedby={urlProblem ? "urlHelp urlError" : "urlHelp"}
+            />
+            <span className="fieldHelp" id="urlHelp">
+              Paste the full destination address. The protocol is optional, and pressing Enter creates the link.
+            </span>
+            {urlProblem && (
+              <span className="fieldError" id="urlError" aria-live="polite">
+                {urlProblem}
+              </span>
+            )}
+          </label>
+          <label className="fieldTitle" htmlFor="linkTitle">
+            Link title, optional
+            <input
+              id="linkTitle"
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+              onBlur={() => setTouched((current) => ({ ...current, title: true }))}
+              placeholder="Campaign landing page"
+              maxLength={80}
+              aria-invalid={titleProblem ? true : undefined}
+              aria-describedby={titleProblem ? "titleHelp titleError" : "titleHelp"}
+            />
+            <span className="fieldHelp" id="titleHelp">
+              {title.length} of 80 characters. Leave it blank and the app will name the link from the domain.
+            </span>
+            {titleProblem && (
+              <span className="fieldError" id="titleError" aria-live="polite">
+                {titleProblem}
+              </span>
+            )}
+          </label>
+          <label className="fieldAlias" htmlFor="linkAlias">
+            Custom alias, optional
+            <input
+              id="linkAlias"
+              value={alias}
+              onChange={(event) => setAlias(event.target.value)}
+              onBlur={() => setTouched((current) => ({ ...current, alias: true }))}
+              placeholder="springOffer"
+              maxLength={24}
+              aria-invalid={aliasProblem ? true : undefined}
+              aria-describedby={aliasProblem ? "aliasHelp aliasError" : "aliasHelp"}
+            />
+            <span className="fieldHelp" id="aliasHelp">
+              {alias.length} of 24 characters. Letters and numbers only, between three and twenty four characters.
+            </span>
+            {aliasProblem && (
+              <span className="fieldError" id="aliasError" aria-live="polite">
+                {aliasProblem}
+              </span>
+            )}
+          </label>
+          <p className="hint">
+            Leave the alias blank and the app will generate a short code for you. Press <kbd>N</kbd> anywhere on this
+            page to jump back to the address field.
+          </p>
+          <button type="submit" className="primary big">
+            Create short link
+          </button>
+          <div className="previewBox">
+            <span>Your short link will look like this</span>
+            <strong>{DEMO_BASE + (alias.trim() || "aB3xY9")}</strong>
+            <small>
+              {alias.trim()
+                ? isAliasAvailable(
+                    alias,
+                    links.map((link) => link.code),
+                  )
+                  ? "That alias looks available."
+                  : "That alias is already taken."
+                : "A generated code will appear here once you create the link."}
+            </small>
+          </div>
+          <div className="actions">
+            <button type="button" className="ghost" onClick={restoreSamples}>
+              Restore samples
+            </button>
+            {confirmClear ? (
+              <>
+                <span className="confirmText">Clear every saved link from this browser?</span>
+                <button type="button" className="dangerSolid" onClick={clearAll}>
+                  Confirm clear all
+                </button>
+                <button type="button" className="ghost" onClick={() => setConfirmClear(false)}>
+                  Keep my links
+                </button>
+              </>
+            ) : (
+              <button type="button" className="danger" onClick={() => setConfirmClear(true)}>
+                Clear all links
+              </button>
+            )}
+          </div>
+        </form>
+      </section>
+
+      <details className="notice">
+        <summary>How this demo works</summary>
         <p>
           This demo stores links in your browser through local storage. Links stay on this device, they are not
           published to a public server, and the short address uses a sample domain for display. A production version
           would save links in a database and redirect visitors from a real domain. The sample click histories are
           invented, and every total on this page is computed from them.
         </p>
-      </section>
+      </details>
 
-      <p className="status" role="status">
-        {message}
-      </p>
+      <div className="status" role="status" aria-live="polite">
+        <span>{message}</span>
+        {undoLinks !== null && (
+          <button type="button" className="undoButton" onClick={undoLastChange}>
+            Undo
+          </button>
+        )}
+      </div>
 
       {errors.length > 0 && (
         <section className="errorBox" aria-label="Validation messages">
@@ -475,22 +710,29 @@ export default function App() {
       </section>
 
       <main className="layout">
-        <section className="panel listPanel">
+        <section className="panel listPanel" id="links">
           <div className="panelHead">
             <div>
               <h2>Your links</h2>
               <p>Search, sort, copy, open analytics, simulate clicks, or delete a link.</p>
             </div>
-            <span className="badge">{visibleLinks.length} shown</span>
+            <span className="badge">
+              Showing {visibleLinks.length} of {links.length}
+            </span>
           </div>
           <div className="controls">
             <label className="grow">
               Search links
               <input
+                id="linkSearch"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder="Search title, alias or address"
+                aria-describedby="searchHelp"
               />
+              <span className="fieldHelp" id="searchHelp">
+                Press <kbd>/</kbd> anywhere on this page to jump to search.
+              </span>
             </label>
             <label>
               Sort by
@@ -504,13 +746,31 @@ export default function App() {
             </label>
           </div>
 
+          <div className="resultLine" aria-live="polite">
+            <span>
+              {search.trim()
+                ? visibleLinks.length + " of " + links.length + " links match your search."
+                : links.length + " saved links, sorted and ready."}
+            </span>
+            {search.trim() && (
+              <button type="button" className="clearChip" onClick={() => setSearch("")}>
+                Clear search
+              </button>
+            )}
+          </div>
+
           {links.length === 0 ? (
             <div className="empty">
               <h3>No links yet</h3>
               <p>Create your first short link with the form, or restore the sample links to explore the analytics.</p>
-              <button type="button" className="primary" onClick={restoreSamples}>
-                Restore sample links
-              </button>
+              <div className="emptyActions">
+                <a className="primaryLink" href="#create">
+                  Create a link
+                </a>
+                <button type="button" className="ghost" onClick={restoreSamples}>
+                  Restore sample links
+                </button>
+              </div>
             </div>
           ) : visibleLinks.length === 0 ? (
             <div className="empty">
