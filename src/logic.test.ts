@@ -79,6 +79,22 @@ describe("alias and address validation", () => {
     expect(isAliasAvailable("", ["taken"])).toBe(false);
   });
 
+  it("never calls a reserved or malformed alias available", () => {
+    expect(isAliasAvailable("admin", [])).toBe(false);
+    expect(isAliasAvailable("ab", [])).toBe(false);
+    expect(isAliasAvailable("has space", [])).toBe(false);
+    expect(isAliasAvailable("a".repeat(25), [])).toBe(false);
+  });
+
+  it("rejects unsafe schemes and addresses carrying a password", () => {
+    expect(validateLinkInput({ ...base, longUrl: "javascript:alert(1)" }).length).toBeGreaterThan(0);
+    expect(validateLinkInput({ ...base, longUrl: "ftp://example.com/file" }).length).toBeGreaterThan(0);
+    expect(validateLinkInput({ ...base, longUrl: "https://user:secret@example.com/page" }).length).toBeGreaterThan(0);
+    expect(validateLinkInput({ ...base, longUrl: "example.com:8080/page" })).toEqual([]);
+    expect(validateLinkInput({ ...base, longUrl: "//example.com/page" })).toEqual([]);
+    expect(cleanUrl("//example.com/page")).toBe("https://example.com/page");
+  });
+
   it("adds a protocol when the address has none", () => {
     expect(cleanUrl("example.com/page")).toBe("https://example.com/page");
     expect(cleanUrl("http://example.com/page")).toBe("http://example.com/page");
@@ -94,6 +110,12 @@ describe("alias and address validation", () => {
     const code = makeCode(["aaaaaa"], random);
     expect(code).toHaveLength(6);
     expect(code.toLowerCase()).not.toBe("aaaaaa");
+  });
+
+  it("still returns a fresh code when every random roll collides", () => {
+    expect(makeCode(["aaaaaa", "link1", "link2"], () => 0)).toBe("link3");
+    expect(makeCode([], () => 1)).toHaveLength(6);
+    expect(makeCode([], () => Number.NaN)).toBe("aaaaaa");
   });
 });
 

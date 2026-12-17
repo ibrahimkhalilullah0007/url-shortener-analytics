@@ -326,6 +326,19 @@ export default function App() {
       })[0]
     : undefined;
 
+  const aliasPreview = (() => {
+    if (!alias.trim()) return "A generated code will appear here once you create the link.";
+    if (
+      isAliasAvailable(
+        alias,
+        links.map((link) => link.code),
+      )
+    )
+      return "That alias looks available.";
+    const taken = links.some((link) => link.code.toLowerCase() === alias.trim().toLowerCase());
+    return taken ? "That alias is already taken." : "That alias needs a small fix. Check the alias rules above.";
+  })();
+
   const visibleLinks = useMemo(() => sortLinks(filterLinks(links, search), sort), [links, search, sort]);
 
   const maxClicks = Math.max(1, ...links.map((link) => totalClicks(link)));
@@ -635,16 +648,7 @@ export default function App() {
           <div className="previewBox">
             <span>Your short link will look like this</span>
             <strong>{DEMO_BASE + (alias.trim() || "aB3xY9")}</strong>
-            <small>
-              {alias.trim()
-                ? isAliasAvailable(
-                    alias,
-                    links.map((link) => link.code),
-                  )
-                  ? "That alias looks available."
-                  : "That alias is already taken."
-                : "A generated code will appear here once you create the link."}
-            </small>
+            <small aria-live="polite">{aliasPreview}</small>
           </div>
           <div className="actions">
             <button type="button" className="ghost" onClick={restoreSamples}>

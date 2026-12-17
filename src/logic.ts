@@ -8,6 +8,7 @@ export const reservedAliases = ["admin", "api", "login", "signup", "help", "abou
 export function cleanUrl(value: string): string {
   const trimmed = value.trim();
   if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (trimmed.startsWith("//")) return "https:" + trimmed;
   return "https://" + trimmed;
 }
 
@@ -21,11 +22,19 @@ export function validateLinkInput(input: {
   const chosenAlias = input.alias.trim();
   if (!input.longUrl.trim()) {
     problems.push("Paste a long web address to shorten.");
+  } else if (
+    (/^[a-z][a-z0-9+-]*:(?!\d)/i.test(input.longUrl.trim()) || /^[a-z][a-z0-9+.-]*:\/\//i.test(input.longUrl.trim())) &&
+    !/^https?:\/\//i.test(input.longUrl.trim())
+  ) {
+    problems.push("Use a web address that starts with http or https, or paste the domain on its own.");
   } else {
     try {
       const parsed = new URL(cleanUrl(input.longUrl));
       if (!parsed.hostname.includes(".")) {
         problems.push("That web address looks incomplete. Check the domain name and try again.");
+      }
+      if (parsed.username || parsed.password) {
+        problems.push("Remove the username and password from that address before shortening it.");
       }
       if (parsed.hostname === "demo.example") {
         problems.push("That address already uses the sample short domain. Paste the long destination instead.");
@@ -55,23 +64,27 @@ export function validateLinkInput(input: {
 }
 
 export function isAliasAvailable(alias: string, existingCodes: string[]): boolean {
-  const chosen = alias.trim().toLowerCase();
-  if (!chosen) return false;
-  return !existingCodes.some((code) => code.toLowerCase() === chosen);
+  const chosen = alias.trim();
+  if (!/^[A-Za-z0-9]{3,24}$/.test(chosen)) return false;
+  if (reservedAliases.includes(chosen.toLowerCase())) return false;
+  return !existingCodes.some((code) => code.toLowerCase() === chosen.toLowerCase());
 }
 
 export function makeCode(existingCodes: string[], random: () => number = Math.random): string {
   const letters = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789";
+  const taken = new Set(existingCodes.map((code) => code.toLowerCase()));
   for (let attempt = 0; attempt < 200; attempt += 1) {
     let code = "";
     for (let index = 0; index < 6; index += 1) {
-      code += letters[Math.floor(random() * letters.length)];
+      const roll = random();
+      const safeRoll = Number.isFinite(roll) ? Math.min(0.999999, Math.max(0, roll)) : 0;
+      code += letters[Math.floor(safeRoll * letters.length)];
     }
-    if (!existingCodes.some((existing) => existing.toLowerCase() === code.toLowerCase())) {
-      return code;
-    }
+    if (!taken.has(code.toLowerCase())) return code;
   }
-  return "link" + Math.floor(random() * 100000).toString();
+  let suffix = 1;
+  while (taken.has("link" + String(suffix))) suffix += 1;
+  return "link" + String(suffix);
 }
 
 export function filterLinks(links: ShortLink[], search: string): ShortLink[] {

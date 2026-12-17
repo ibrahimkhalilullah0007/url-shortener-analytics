@@ -91,6 +91,13 @@ This is a front end portfolio project with sample data, and it says so in the in
 
 Run `npm test` for the Vitest unit suite, `npm run lint` for ESLint, `npm run format:check` for Prettier, and `npm run build` for the TypeScript check plus the production build.
 
+## Quality notes
+
+1. Address checks accept a plain domain, a domain with a port and a protocol relative address, while unsafe schemes and addresses carrying a username or password are refused with a plain message.
+2. Alias availability now follows the same rules as creation. A reserved word or a malformed alias is never shown as available, and the preview says whether the alias is available, taken or in need of a small fix.
+3. Generated codes stay unique even when repeated random rolls collide, with a tested fallback that skips codes already in use.
+4. The alias preview announces its result politely, so the answer is clear without watching the screen.
+
 ## Sample data note
 
 This is a portfolio project built to show skill. The demo stores links in the browser only, short links use a sample domain for display, and all sample links and click histories are invented sample data. No real campaign, client or business result is claimed anywhere in this project. A production version would store links in a database and redirect visitors from a real domain.
